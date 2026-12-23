@@ -182,9 +182,11 @@ finish_request <- function(result, response, info, call = caller_env()) {
   call$is_clean <- TRUE
 
   # Check if return value is of a type that should be added as body
+  # fiery unclasses Request/Response objects, so check identity as well as class
   if (
     !is_plumber_control(result) &&
       !is.null(result) &&
+      !identical(result, response) &&
       !inherits(result, "Response")
   ) {
     response$body <- result

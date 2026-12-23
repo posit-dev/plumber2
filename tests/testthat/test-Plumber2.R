@@ -95,6 +95,69 @@ test_that("request_handler adds handlers correctly", {
   expect_equal(pa$header_router$routes, "default")
 })
 
+test_that("handlers returning the response object do not set response body", {
+  pa <- Plumber2$new()
+
+  pa$request_handler(
+    method = "GET",
+    path = "/redirect",
+    handler = function(request, response) {
+      response$status <- 302L
+      response$set_header("Location", "echo/hello123")
+    },
+    serializers = get_serializers()
+  )
+
+  pa$request_handler(
+    method = "GET",
+    path = "/plain-response",
+    handler = function(request, response) {
+      response$body <- "already set"
+      response
+    },
+    serializers = get_serializers()
+  )
+
+  pa$request_handler(
+    method = "GET",
+    path = "/promise-response",
+    handler = function(request, response) {
+      promises::promise_resolve(
+        response$set_header("X-Test", "ok")
+      )
+    },
+    serializers = get_serializers()
+  )
+
+  req <- fiery::fake_request(
+    "http://example.com/redirect",
+    headers = list(Accept = "text/plain")
+  )
+  res <- pa$test_request(req)
+  expect_equal(res$status, 302L)
+  expect_equal(res$headers$location, "echo/hello123")
+  expect_equal(res$body, "")
+
+  req <- fiery::fake_request(
+    "http://example.com/plain-response",
+    headers = list(Accept = "text/plain")
+  )
+  res <- pa$test_request(req)
+  expect_equal(res$status, 200L)
+  expect_equal(res$body, "already set")
+
+  req <- fiery::fake_request(
+    "http://example.com/promise-response",
+    headers = list(Accept = "text/plain")
+  )
+  res <- pa$test_request(req)
+  expect_true(promises::is.promise(res))
+  res <- extract(res)
+  expect_equal(res$status, 200L)
+  expect_equal(res$headers$`x-test`, "ok")
+  expect_equal(res$body, "")
+})
+
 test_that("redirect adds redirects correctly", {
   pa <- Plumber2$new()
 
